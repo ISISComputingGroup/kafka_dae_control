@@ -80,7 +80,7 @@ def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many
     try:
         match worker_event:
             case HardwareUpdateEvent(value=value):
-                # Check if there is a reboot of the hardware and if needed reset
+                # Check if there is a reboot of the hardware and if needed, reset
                 # h/w with the values stored in the save file
                 check_reboot_resend_settings(config, data, sock, sock_lock, value)
 
@@ -149,7 +149,7 @@ def check_reboot_resend_settings(
     sock_lock: threading.RLock,
     value: WorkerEventWithValue[HardwareUpdate],
 ) -> None:
-    """Pre-processing in case of hardware update event.
+    """Reset config values in case of hardware update event.
 
     This checks whether the h/w booted and then resets the saved values back onto the hardware.
 
