@@ -46,7 +46,6 @@ from kafka_dae_control.worker_event_types import (
     SetIPEvent,
     VetoesUpdateEvent,
     WorkerEvent,
-    WorkerEventWithValue,
 )
 
 logger = logging.getLogger(__name__)
@@ -147,7 +146,7 @@ def check_reboot_resend_settings(
     data: Data,
     sock: socket.SocketType,
     sock_lock: threading.RLock,
-    value: WorkerEventWithValue[HardwareUpdate],
+    value: HardwareUpdate,
 ) -> None:
     """Reset config values in case of hardware update event.
 
