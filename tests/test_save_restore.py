@@ -11,7 +11,14 @@ from kafka_dae_control.save_restore import load_data, save_file
 
 
 def test_save_restore_takes_data_and_saves_relevant_fields():
-    d = Data(job_id="1234", run_number=2345, running=False, vetoes=[0, 1, 2, 1] * 8)
+    d = Data(
+        job_id="1234",
+        run_number=2345,
+        running=False,
+        vetoes=[0, 1, 2, 1] * 8,
+        latest_boot_time_msb=10011001,
+        latest_boot_time_lsb=0,
+    )
 
     m = MagicMock(spec=Path)
     m.exists.return_value = True
@@ -61,6 +68,13 @@ def test_save_restore_takes_data_and_saves_relevant_fields():
             2,
             1,
         ],
+        "latest_boot_time_msb": 10011001,
+        "latest_boot_time_lsb": 0,
+        "frame_sync_select": -1,
+        "frame_sync_delay": 0,
+        "period_mode": -1,
+        "max_num_periods": 1,
+        "current_period": 1,
     }
 
 

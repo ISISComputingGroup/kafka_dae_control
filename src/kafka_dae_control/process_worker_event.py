@@ -3,8 +3,6 @@
 import logging
 import socket
 import threading
-from _socket import socket
-from _thread import RLock
 from queue import PriorityQueue
 
 import numpy as np
@@ -38,6 +36,7 @@ from kafka_dae_control.worker_event_types import (
     EndEvent,
     FrameSyncDelaySetpointEvent,
     FrameSyncSelectChangeEvent,
+    HardwareUpdate,
     HardwareUpdateEvent,
     HardwareUpdateFailedEvent,
     NumberOfPeriodsSetEvent,
@@ -46,7 +45,8 @@ from kafka_dae_control.worker_event_types import (
     RunControlUpdateEvent,
     SetIPEvent,
     VetoesUpdateEvent,
-    WorkerEvent, WorkerEventWithValue,
+    WorkerEvent,
+    WorkerEventWithValue,
 )
 
 logger = logging.getLogger(__name__)
@@ -80,7 +80,8 @@ def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many
     try:
         match worker_event:
             case HardwareUpdateEvent(value=value):
-                # Check if there is a reboot of the hardware and if needed reset h/w with the values stored in the save file
+                # Check if there is a reboot of the hardware and if needed reset
+                # h/w with the values stored in the save file
                 check_reboot_resend_settings(config, data, sock, sock_lock, value)
 
                 data.running = value.hw_running
@@ -141,10 +142,16 @@ def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many
         logger.exception("Unhandled exception in handler thread: ")
 
 
-def check_reboot_resend_settings(config: ControlConfig, data: Data, sock: socket, sock_lock: RLock, value: T) -> None:
+def check_reboot_resend_settings(
+    config: ControlConfig,
+    data: Data,
+    sock: socket.SocketType,
+    sock_lock: threading.RLock,
+    value: WorkerEventWithValue[HardwareUpdate],
+) -> None:
     """Pre-processing in case of hardware update event.
 
-    This checks whether the h/w boot .
+    This checks whether the h/w booted and then resets the saved values back onto the hardware.
 
     Args:
         config: the program's configuration options
@@ -154,19 +161,19 @@ def check_reboot_resend_settings(config: ControlConfig, data: Data, sock: socket
         value: the hardware update event
 
     """
-    saved_is_null = data.latest_boot_time_msb is None or data.latest_boot_time_lsb is None
-    saved_is_not_null = not saved_is_null
-
-    if (
-            data.latest_boot_time_msb is not None
-            and data.latest_boot_time_lsb is not None
-            and value.latest_boot_time_msb is not None
-            and value.latest_boot_time_lsb is not None
-            and (
-            data.latest_boot_time_msb != value.latest_boot_time_msb
-            or data.latest_boot_time_lsb != value.latest_boot_time_lsb
+    saved_is_not_null = (
+        data.latest_boot_time_msb is not None and data.latest_boot_time_lsb is not None
     )
+    hardware_is_null = value.latest_boot_time_msb is None or value.latest_boot_time_lsb is None
+    hardware_is_not_null = not hardware_is_null
+
+    if saved_is_not_null and (
+        hardware_is_null
+        or (hardware_is_not_null and data.latest_boot_time_msb != value.latest_boot_time_msb)
     ):
+        if data.latest_boot_time_msb > value.latest_boot_time_msb:
+            logger.warning("Boot time seems to have gone backwards. Restoring from saved values.")
+
         set_period_mode(
             data.period_mode_rbv,
             config,

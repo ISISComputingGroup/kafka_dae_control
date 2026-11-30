@@ -157,6 +157,9 @@ def test_exception_thrown_in_handler_logs(
 def test_hardware_update_event_sets_data(conf: ControlConfig, data: Data):
     data.running = False
     data.last_hardware_update_ok = False
+    data.num_periods_rbv = 11
+    data.latest_boot_time_msb = 1001100110011001
+    data.latest_boot_time_lsb = 1001100010010000
 
     process_worker_event(
         PriorityQueue[QueueItem](),
@@ -169,6 +172,8 @@ def test_hardware_update_event_sets_data(conf: ControlConfig, data: Data):
                 period_number_limit=13,
                 period_mode=PeriodMode.COMPUTER,
                 frame_sync_delay=123456,
+                latest_boot_time_msb=1001100110011001,
+                latest_boot_time_lsb=1001100010010000,
             )
         ),
         conf,
@@ -321,3 +326,63 @@ def test_pause_resume_calls_handle_pause_or_resume(
         Mock(),
     )
     assert mock_handle_pause_or_resume.called
+
+
+def test_hardware_reboot_resets_data_when_ahead(conf: ControlConfig, data: Data):
+    data.running = False
+    data.last_hardware_update_ok = False
+    data.num_periods_rbv = 11
+    data.latest_boot_time_msb = 1001100110011001
+    data.latest_boot_time_lsb = 1001100010010000
+
+    process_worker_event(
+        PriorityQueue[QueueItem](),
+        HardwareUpdateEvent(
+            value=HardwareUpdate(
+                hw_running=True,
+                frame_sync_select=FrameSyncSelect.INTERNAL_TEST_CLOCK,
+                hard_vetoes=0b10001,
+                period_comp_current=12,
+                period_number_limit=13,
+                period_mode=PeriodMode.COMPUTER,
+                frame_sync_delay=123456,
+                latest_boot_time_msb=1001100010010000,
+                latest_boot_time_lsb=1001100010010000,
+            )
+        ),
+        conf,
+        data,
+        Mock(),
+        Mock(),
+        Mock(),
+    )
+
+
+def test_hardware_reboot_resets_data_when_behind(conf: ControlConfig, data: Data):
+    data.running = False
+    data.last_hardware_update_ok = False
+    data.num_periods_rbv = 11
+    data.latest_boot_time_msb = 1001100110011
+    data.latest_boot_time_lsb = 1001100010010
+
+    process_worker_event(
+        PriorityQueue[QueueItem](),
+        HardwareUpdateEvent(
+            value=HardwareUpdate(
+                hw_running=True,
+                frame_sync_select=FrameSyncSelect.INTERNAL_TEST_CLOCK,
+                hard_vetoes=0b10001,
+                period_comp_current=12,
+                period_number_limit=13,
+                period_mode=PeriodMode.COMPUTER,
+                frame_sync_delay=123456,
+                latest_boot_time_msb=1001100010010000,
+                latest_boot_time_lsb=1001100010010000,
+            )
+        ),
+        conf,
+        data,
+        Mock(),
+        Mock(),
+        Mock(),
+    )
