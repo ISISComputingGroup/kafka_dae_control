@@ -81,18 +81,18 @@ def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many
             case HardwareUpdateEvent(value=value):
                 # Check if there is a reboot of the hardware and if needed, reset
                 # h/w with the values stored in the save file
-                check_reboot_resend_settings(config, data, producer, sock, sock_lock, value)
-
-                data.running = value.hw_running
-                data.frame_sync_select_rbv = value.frame_sync_select
-                data.hard_vetoes_rbv = value.hard_vetoes
-                data.num_periods_rbv = value.period_number_limit
-                data.current_period_rbv = value.period_comp_current + 1
-                data.period_mode_rbv = value.period_mode
-                data.frame_sync_delay_rbv = value.frame_sync_delay
-                data.last_hardware_update_ok = True
-                data.latest_boot_time_msb = value.latest_boot_time_msb
-                data.latest_boot_time_lsb = value.latest_boot_time_lsb
+                reset = check_reboot_resend_settings(config, data, producer, sock, sock_lock, value)
+                if not reset:
+                    data.running = value.hw_running
+                    data.frame_sync_select_rbv = value.frame_sync_select
+                    data.hard_vetoes_rbv = value.hard_vetoes
+                    data.num_periods_rbv = value.period_number_limit
+                    data.current_period_rbv = value.period_comp_current + 1
+                    data.period_mode_rbv = value.period_mode
+                    data.frame_sync_delay_rbv = value.frame_sync_delay
+                    data.last_hardware_update_ok = True
+                    data.latest_boot_time_msb = value.latest_boot_time_msb
+                    data.latest_boot_time_lsb = value.latest_boot_time_lsb
 
             case HardwareUpdateFailedEvent():
                 data.last_hardware_update_ok = False
@@ -148,7 +148,7 @@ def check_reboot_resend_settings(  # ruff:ignore[too-many-positional-arguments, 
     sock: socket.SocketType,
     sock_lock: threading.RLock,
     value: HardwareUpdate,
-) -> None:
+) -> bool:
     """Reset config values in case of hardware update event.
 
     This checks whether the h/w booted and then resets the saved values back onto the hardware.
@@ -164,12 +164,13 @@ def check_reboot_resend_settings(  # ruff:ignore[too-many-positional-arguments, 
     """
     saved_is_not_zero = data.latest_boot_time_msb != 0 or data.latest_boot_time_lsb != 0
     hardware_is_not_zero = value.latest_boot_time_msb != 0 or value.latest_boot_time_lsb != 0
-
+    reset = False
     if (
         saved_is_not_zero
         and hardware_is_not_zero
         and data.latest_boot_time_msb != value.latest_boot_time_msb
     ):
+        reset = True
         if data.latest_boot_time_msb > value.latest_boot_time_msb:
             logger.warning("Boot time seems to have gone backwards. Restoring from saved values.")
 
@@ -222,3 +223,4 @@ def check_reboot_resend_settings(  # ruff:ignore[too-many-positional-arguments, 
             sock_lock=sock_lock,
             done_event=EventWithError(),
         )
+    return reset

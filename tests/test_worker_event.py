@@ -356,6 +356,8 @@ def test_hardware_reboot_resets_data_when_ahead(conf: ControlConfig, data: Data)
         Mock(),
         Mock(),
     )
+    assert not data.running
+    assert data.num_periods_rbv == 11
 
 
 def test_hardware_reboot_resets_data_when_behind(conf: ControlConfig, data: Data):
@@ -386,3 +388,5 @@ def test_hardware_reboot_resets_data_when_behind(conf: ControlConfig, data: Data
         Mock(),
         Mock(),
     )
+    assert not data.running
+    assert data.num_periods_rbv == 11
