@@ -81,7 +81,7 @@ def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many
             case HardwareUpdateEvent(value=value):
                 # Check if there is a reboot of the hardware and if needed, reset
                 # h/w with the values stored in the save file
-                check_reboot_resend_settings(config, data, sock, sock_lock, value)
+                check_reboot_resend_settings(config, data, producer, sock, sock_lock, value)
 
                 data.running = value.hw_running
                 data.frame_sync_select_rbv = value.frame_sync_select
@@ -141,9 +141,10 @@ def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many
         logger.exception("Unhandled exception in handler thread: ")
 
 
-def check_reboot_resend_settings(
+def check_reboot_resend_settings(  # ruff:ignore[too-many-positional-arguments, too-many-arguments]
     config: ControlConfig,
     data: Data,
+    producer: Producer,
     sock: socket.SocketType,
     sock_lock: threading.RLock,
     value: HardwareUpdate,
@@ -155,6 +156,7 @@ def check_reboot_resend_settings(
     Args:
         config: the program's configuration options
         data: the data class containing the program's state
+        producer: the Kafka producer
         sock: the socket instance
         sock_lock: the lock to use when using the socket instance
         value: the hardware update event
@@ -213,9 +215,10 @@ def check_reboot_resend_settings(
         )
         handle_vetoes_change(
             np.asarray(data.vetoes, dtype=np.uint8),
-            config,
-            data,
-            sock,
-            sock_lock,
+            config=config,
+            data=data,
+            producer=producer,
+            sock=sock,
+            sock_lock=sock_lock,
             done_event=EventWithError(),
         )
