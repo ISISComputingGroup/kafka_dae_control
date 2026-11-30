@@ -160,15 +160,13 @@ def check_reboot_resend_settings(
         value: the hardware update event
 
     """
-    saved_is_not_null = (
-        data.latest_boot_time_msb is not None and data.latest_boot_time_lsb is not None
-    )
-    hardware_is_null = value.latest_boot_time_msb is None or value.latest_boot_time_lsb is None
-    hardware_is_not_null = not hardware_is_null
+    saved_is_not_zero = data.latest_boot_time_msb != 0 or data.latest_boot_time_lsb != 0
+    hardware_is_not_zero = value.latest_boot_time_msb != 0 or value.latest_boot_time_lsb != 0
 
-    if saved_is_not_null and (
-        hardware_is_null
-        or (hardware_is_not_null and data.latest_boot_time_msb != value.latest_boot_time_msb)
+    if (
+        saved_is_not_zero
+        and hardware_is_not_zero
+        and data.latest_boot_time_msb != value.latest_boot_time_msb
     ):
         if data.latest_boot_time_msb > value.latest_boot_time_msb:
             logger.warning("Boot time seems to have gone backwards. Restoring from saved values.")
