@@ -40,6 +40,8 @@ class FrameSyncSelect(IntEnum):
     INTERNAL_TEST_CLOCK = 0
     SMP = 1
     ISIS = 2
+    ISIS_FIRST_TS1 = 3
+    ISIS_TS1_ONLY = 4
     UNKNOWN = -1
 
 
