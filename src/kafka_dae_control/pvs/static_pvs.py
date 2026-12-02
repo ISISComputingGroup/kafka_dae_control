@@ -261,8 +261,7 @@ class StaticPVs:
                 )
                 try:
                     evp.wait()
-                    self.period_sp.post(value, timestamp=time.time())
-                    op.done()
+                    self.period_sp.post(1, timestamp=time.time())
                 except Exception as e:  # ruff:ignore[blind-except]
                     op.done(error=f"Failed to set period_sp: {e}")
 
