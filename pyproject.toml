@@ -35,7 +35,7 @@ dependencies = [
   "prometheus-client",  # Metrics
   "pydantic<3",
   "tzdata; platform_system == 'Windows'",
-  "lewis@ file:///home/jack/code/lewis"
+  "lewis@git+https://github.com/ISISComputingGroup/lewis.git@udp_adapter"
 ]
 
 [project.scripts]
