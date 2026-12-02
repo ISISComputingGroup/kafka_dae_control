@@ -34,8 +34,8 @@ class Register:
     """The current register value"""
     side_effect: Callable[[int], int] | None = None
     """A side effect to call on the current value when set.
-     input argument is the new value, output is the new value with
-      whatever side effect has been applied to it"""
+    input argument is the new value, output is the new value with
+    whatever side effect has been applied to it"""
 
 
 class SCBDevice(Device):
