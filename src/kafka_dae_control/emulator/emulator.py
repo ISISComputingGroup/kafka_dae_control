@@ -74,20 +74,24 @@ class SCBInterface(UDPInterface):
         Returns: the data in the requested register.
 
         """
-        self.log.debug("read received - addr:%s block size:%s", addr, block_size)
+        self.log.debug("read received - addr:%s block size:%s", addr, block_size)  # pyright: ignore
         # read - return the address, block size and read data
-        if addr in self.device.registers:
+        if (
+            self.device is not None
+            and self.device.registers is not None
+            and addr in self.device.registers
+        ):
             val = self.device.registers[addr].value
-            self.log.debug("read %s from %s", val, addr)
+            self.log.debug("read %s from %s", val, addr)  # pyright: ignore
             to_return = (
                 addr.to_bytes(4, byteorder="big")
                 + block_size.to_bytes(2, byteorder="big")
                 + val.to_bytes(block_size * 4, byteorder="big")
             )
-            self.log.debug("Returning %s", to_return)
+            self.log.debug("Returning %s", to_return)  # pyright: ignore
             return to_return
         else:
-            self.log.error("invalid read address %s", addr)
+            self.log.error("invalid read address %s", addr)  # pyright: ignore
             return None
 
     def write(self, addr: int, block_size: int, data: list[int]) -> None:
@@ -106,12 +110,16 @@ class SCBInterface(UDPInterface):
             # todo: block size more than one doesnt work here
             raise NotImplementedError()
         # write - dont return anything in response
-        self.log.debug("write received - addr:%s block size:%s data:%s ", addr, block_size, data)
-        if self.device.registers.get(addr) is not None:
+        self.log.debug("write received - addr:%s block size:%s data:%s ", addr, block_size, data)  # pyright: ignore
+        if (
+            self.device is not None
+            and self.device.registers is not None
+            and self.device.registers.get(addr) is not None
+        ):
             reg = self.device.registers.get(addr)
             if reg.side_effect is not None:
                 value_after_side_effect = reg.side_effect(data[0])
-                self.log.debug(
+                self.log.debug(  # pyright: ignore
                     "setting %s to %s after side effect from original value %s",
                     addr,
                     value_after_side_effect,
@@ -119,11 +127,11 @@ class SCBInterface(UDPInterface):
                 )
                 reg.value = reg.side_effect(value_after_side_effect)
             else:
-                self.log.debug("setting %s to %s", addr, data)
+                self.log.debug("setting %s to %s", addr, data)  # pyright: ignore
                 reg.value = data[0]
             return
         else:
-            self.log.error("invalid write address %s", addr)
+            self.log.error("invalid write address %s", addr)  # pyright: ignore
             return
 
 
@@ -141,12 +149,14 @@ def start_emulator(config: ControlConfig) -> None:
         match reg_id:
             case Registers.RUNNING_REGISTER:
 
-                def side_effect(x: int) -> int:
+                def _s(x: int) -> int:
                     return (
                         x | RunRegister.STATUS_RUNNING
                         if x & RunRegister.ETHERNET_OVERRIDE
                         else x & ~RunRegister.STATUS_RUNNING
                     )
+
+                side_effect = _s
             case _:
                 side_effect = None
         device.registers[reg_addr] = Register(reg_id, 0, side_effect)

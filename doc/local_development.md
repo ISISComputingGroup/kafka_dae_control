@@ -16,7 +16,7 @@ An example `config.toml` is provided in the root of this repository; this will n
 
 ### Simulation mode
 
-To enable simulation mode, which will start an emulator to simulate the streaming control board, use `simulation=true` in the `config.toml`. `read_port` and `write_port` need to be the same for this. Additionally, it makes sense to set the `board_ip` to `0.0.0.0` which the emulator will bind to. 
+To enable simulation mode, which will start an emulator to simulate the streaming control board, use `simulation=true` in the `config.toml`. `read_port` and `write_port` need to be the same for this. Additionally, it makes sense to set the `board_ip` to `127.0.0.1` which the emulator will bind to. 
 
 ### Docker
 

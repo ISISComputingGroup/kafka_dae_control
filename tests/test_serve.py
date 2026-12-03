@@ -153,5 +153,5 @@ def test_serve_in_simulation_mode_with_mismatched_ports_raises(conf: ControlConf
     conf.simulation = True
     conf.read_port = 1
     conf.write_port = 2
-    with pytest.raises(AssertionError):
+    with pytest.raises(RuntimeError):
         serve(conf)

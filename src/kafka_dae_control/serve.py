@@ -60,9 +60,13 @@ def serve(config: ControlConfig) -> None:
     """
     if config.simulation:
         logger.warning("Running in simulation mode. This will not talk to hardware.")
-        assert config.read_port == config.write_port, (
-            "Read and write ports mismatch - they should be the same in simulation mode"
-        )
+        if config.read_port != config.write_port:
+            raise RuntimeError(
+                "Read (%s) and write(%s) ports mismatch "
+                "- they should be the same in simulation mode",
+                config.read_port,
+                config.write_port,
+            )
         threading.Thread(
             target=start_emulator, args=(config,), daemon=True, name="Emulator"
         ).start()
