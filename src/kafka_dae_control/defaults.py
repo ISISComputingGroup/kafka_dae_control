@@ -44,6 +44,8 @@ class FrameSyncSelect(IntEnum):
     INTERNAL_TEST_CLOCK = 0
     SMP = 1
     ISIS = 2
+    ISIS_FIRST_TS1 = 3
+    ISIS_TS1_ONLY = 4
     UNKNOWN = -1
 
 
@@ -63,12 +65,11 @@ class PeriodMode(IntEnum):
 
     COMPUTER = PeriodControlFlags.MODE_COMPUTER
     LOOK_UP_TABLE = PeriodControlFlags.MODE_LOOK_UP_TABLE
-    NOT_USED = PeriodControlFlags.MODE_NOT_USED
     EXTERNAL = PeriodControlFlags.MODE_EXTERNAL
     UNKNOWN = -1
 
 
-NOT_SETTABLE_PERIOD_MODES = [PeriodMode.UNKNOWN, PeriodMode.NOT_USED]
+NOT_SETTABLE_PERIOD_MODES = [PeriodMode.UNKNOWN]
 
 
 class RunRegister(IntFlag):

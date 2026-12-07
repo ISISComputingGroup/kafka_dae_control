@@ -2,11 +2,17 @@
 
 This page describes the data held by each PV served by this IOC.
 
+## `BEGINRUN`
+
+This is used for starting a run.
+
+Setting this PV to `1` triggers an event which firstly starts the hardware by setting the run status register's lowest bit to 1, then sends a [run start](https://github.com/ISISComputingGroup/streaming-data-types/blob/master/schemas/pl72_run_start.fbs) to Kafka. If either of those two fail, the put will error.
+
 ## `BEGINRUNEX`
 
 This is used for starting a run.
 
-Setting this PV to `1` triggers an event which firstly starts the hardware by setting the run status register's lowest bit to 1, then sends a [run start](https://github.com/ISISComputingGroup/streaming-data-types/blob/master/schemas/pl72_run_start.fbs) to Kafka. If either of those two fail, the put will error. 
+Setting this PV to `0` triggers a 'Normal Begin' and if set to `1`, a 'Paused Begin', that firstly starts the hardware by setting the run status register's lowest bit to 1, then sends a [run start](https://github.com/ISISComputingGroup/streaming-data-types/blob/master/schemas/pl72_run_start.fbs) to Kafka. If either of those two fail, the put will error.
 
 ## `ENDRUN`
 
@@ -19,13 +25,22 @@ Setting this PV to `1` triggers an event which firstly stops the hardware by set
 
 This is used for pausing a run. 
 
-Setting this PV to `1` triggers an event which sets the {ref}`softwarevetoesregister` bit `5` to 1.
+Setting this PV to `1` triggers an event which sets the {ref}`softwarevetoesregister` bit `6` to 1.
 
 ## `RESUMERUN`
 
 This is used for resuming a run. 
 
-Setting this PV to `1` triggers an event which sets the {ref}`softwarevetoesregister` bit `5` to 0.
+Setting this PV to `1` triggers an event which sets the {ref}`softwarevetoesregister` bit `6` to 0.
+
+## `ABORTRUN`
+
+Setting this to `1` aborts the current run which tells downstream consumers, for example a file writer, to stop writing.
+
+## `RECOVERRUN`
+
+(also known as a "cancel abort")
+Setting this to `1` sends the most recent run start, with a different job ID, and starts the hardware streaming.
 
 ## `DAETIMINGSOURCE` / `DAETIMINGSOURCE:SP`
 
@@ -87,3 +102,8 @@ These PVs gather the GPS Time corresponding to the START/END of the run, in nano
 
 These PVs are in units of nanoseconds and calculated from the most and least significant words returned by the hardware.
 
+## `DETSPECMAP`
+
+This is an `NTTable` PV which holds an array of detector(`det`)-spectrum(`spec`) mapping pairs. See {external+ibex_developers_manual:doc}`here <specific_iocs/dae/DAE-PVs>` for more information on this. It is designed to be used by clients, such as `genie`, to set the detector-spectrum mapping for an instrument. 
+
+An example of how to set this via `pvput` would be `pvput <prefix>:KDAECTRL:DETSPECMAP '{"value":{"det":[101,201,301],"spec":[1,2,3]}}'`

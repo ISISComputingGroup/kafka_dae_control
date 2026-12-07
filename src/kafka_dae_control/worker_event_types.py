@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy import typing as npt
 
+from kafka_dae_control.data import DetectorSpectraMapping
 from kafka_dae_control.defaults import FrameSyncSelect, PeriodMode
 from kafka_dae_control.event_with_error import EventWithError
 
@@ -40,8 +41,13 @@ class BeginEvent(WorkerEventWithValue[bool], DoneEvent):
 
 
 @dataclass
-class EndEvent(DoneEvent):
-    """An event signalling an end."""
+class EndEvent(WorkerEventWithValue[bool], DoneEvent):
+    """An event signalling an end. Has a bool which is set to True for aborting."""
+
+
+@dataclass
+class CancelAbortEvent(DoneEvent):
+    """An event signalling that the user has cancelled an abort."""
 
 
 @dataclass
@@ -115,6 +121,11 @@ class PauseResumeEvent(WorkerEventWithValue[bool], DoneEvent):
 
 
 @dataclass
+class DetSpecMapChangeEvent(WorkerEventWithValue[DetectorSpectraMapping]):
+    """An event signalling a det spec map change."""
+
+
+@dataclass
 class FrameSyncDelaySetpointEvent(WorkerEventWithValue[int], DoneEvent):
     """An event signalling a frame sync delay setpoint."""
 
@@ -133,5 +144,7 @@ WorkerEvent = (
     | PeriodModeSetEvent
     | PauseResumeEvent
     | RunControlUpdateEvent
+    | DetSpecMapChangeEvent
     | FrameSyncDelaySetpointEvent
+    | CancelAbortEvent
 )

@@ -6,14 +6,16 @@ import numpy as np
 import pytest
 
 from kafka_dae_control.config import ControlConfig
-from kafka_dae_control.data import Data
+from kafka_dae_control.data import Data, DetectorSpectraMapping
 from kafka_dae_control.defaults import NUM_VETOES, FrameSyncSelect, PeriodMode
 from kafka_dae_control.process_worker_event import process_worker_event
 from kafka_dae_control.queue_utils import QueueItem
 from kafka_dae_control.worker_event_types import (
     BeginEvent,
     BlocksUpdateEvent,
+    CancelAbortEvent,
     CurrentPeriodSetEvent,
+    DetSpecMapChangeEvent,
     EndEvent,
     FrameSyncDelaySetpointEvent,
     FrameSyncSelectChangeEvent,
@@ -73,7 +75,41 @@ def test_process_begin_calls_handle_begin(mock_handle_begin: Mock, conf: Control
 @patch("kafka_dae_control.process_worker_event.handle_end")
 def test_process_end_calls_handle_end(mock_handle_end: Mock, conf: ControlConfig, data: Data):
     process_worker_event(
-        PriorityQueue[QueueItem](), EndEvent(Mock()), conf, data, Mock(), Mock(), Mock()
+        PriorityQueue[QueueItem](),
+        EndEvent(value=False, done_event=Mock()),
+        conf,
+        data,
+        Mock(),
+        Mock(),
+        Mock(),
+    )
+    assert mock_handle_end.called
+
+
+@patch("kafka_dae_control.process_worker_event.handle_end")
+def test_process_abort_calls_handle_end(mock_handle_end: Mock, conf: ControlConfig, data: Data):
+    process_worker_event(
+        PriorityQueue[QueueItem](),
+        EndEvent(value=True, done_event=Mock()),
+        conf,
+        data,
+        Mock(),
+        Mock(),
+        Mock(),
+    )
+    assert mock_handle_end.called
+
+
+@patch("kafka_dae_control.process_worker_event.handle_begin")
+def test_process_cancel_abort_calls_begin(mock_handle_end: Mock, conf: ControlConfig, data: Data):
+    process_worker_event(
+        PriorityQueue[QueueItem](),
+        CancelAbortEvent(done_event=Mock()),
+        conf,
+        data,
+        Mock(),
+        Mock(),
+        Mock(),
     )
     assert mock_handle_end.called
 
@@ -294,3 +330,24 @@ def test_pause_resume_calls_handle_pause_or_resume(
         Mock(),
     )
     assert mock_handle_pause_or_resume.called
+
+
+@patch("kafka_dae_control.process_worker_event.save_file")
+def test_handle_det_spec_mapping_change_sets_data_then_saves_file(
+    mock_save_file: Mock, conf: ControlConfig, data: Data
+):
+    expected = [
+        {"det": 101, "spec": 1},
+        {"det": 102, "spec": 2},
+    ]
+    process_worker_event(
+        PriorityQueue[QueueItem](),
+        DetSpecMapChangeEvent(value=DetectorSpectraMapping.model_validate(expected)),
+        conf,
+        data,
+        Mock(),
+        Mock(),
+        Mock(),
+    )
+    assert mock_save_file.called
+    assert data.detector_spectrum_mapping.model_dump() == expected

@@ -4,17 +4,20 @@ import logging
 import time
 from queue import PriorityQueue
 
-from p4p.nt import NTEnum, NTScalar
+from p4p.nt import NTEnum, NTScalar, NTTable
 from p4p.server import ServerOperation, StaticProvider
 from p4p.server.thread import SharedPV
+from pydantic import ValidationError
 
-from kafka_dae_control.data import Data
+from kafka_dae_control.data import Data, DetectorSpectraMapping
 from kafka_dae_control.defaults import NOT_SETTABLE_PERIOD_MODES, FrameSyncSelect, PeriodMode
 from kafka_dae_control.event_with_error import EventWithError
 from kafka_dae_control.queue_utils import QueueItem, QueuePriority
 from kafka_dae_control.worker_event_types import (
     BeginEvent,
+    CancelAbortEvent,
     CurrentPeriodSetEvent,
+    DetSpecMapChangeEvent,
     EndEvent,
     FrameSyncDelaySetpointEvent,
     FrameSyncSelectChangeEvent,
@@ -68,6 +71,8 @@ class StaticPVs:
         self.end = SharedPV(nt=NTScalar(display=True, form=True), initial={"value": False})
         self.pause = SharedPV(nt=NTScalar(display=True, form=True), initial={"value": False})
         self.resume = SharedPV(nt=NTScalar(display=True, form=True), initial={"value": False})
+        self.abort = SharedPV(nt=NTScalar(display=True, form=True), initial={"value": False})
+        self.cancel_abort = SharedPV(nt=NTScalar(display=True, form=True), initial={"value": False})
         self.run_number = SharedPV(
             nt=NTScalar("s", display=True, form=True), initial={"value": str(data.run_number)}
         )
@@ -122,6 +127,10 @@ class StaticPVs:
                 "choices": [x.name for x in PeriodMode if x not in NOT_SETTABLE_PERIOD_MODES],
                 "index": data.period_mode_sp,
             },
+        )
+        self.detector_spectrum_mapping = SharedPV(
+            nt=NTTable([("det", "i"), ("spec", "i")]),
+            initial=data.detector_spectrum_mapping.model_dump(),
         )
         self.frame_sync_delay_rbv = SharedPV(
             nt=NTScalar(display=True, form=True),
@@ -185,13 +194,37 @@ class StaticPVs:
         def end_put(pv: SharedPV, op: ServerOperation) -> None:
             logger.info("end")
             ev = EventWithError()
-            queue.put(QueueItem(QueuePriority.HIGH, EndEvent(done_event=ev)))
+            queue.put(QueueItem(QueuePriority.HIGH, EndEvent(value=False, done_event=ev)))
             try:
                 ev.wait()
                 pv.post(0, timestamp=time.time())
                 op.done()
             except Exception as e:  # ruff:ignore[blind-except]
                 op.done(error=f"Failed to end: {e}")
+
+        @self.abort.put
+        def abort_put(pv: SharedPV, op: ServerOperation) -> None:
+            logger.info("abort")
+            ev = EventWithError()
+            queue.put(QueueItem(QueuePriority.HIGH, EndEvent(value=True, done_event=ev)))
+            try:
+                ev.wait()
+                pv.post(0)
+                op.done()
+            except Exception as e:  # ruff:ignore[blind-except]
+                op.done(error=f"Failed to abort: {e}")
+
+        @self.cancel_abort.put
+        def cancel_abort_put(pv: SharedPV, op: ServerOperation) -> None:
+            logger.info("cancel abort")
+            ev = EventWithError()
+            queue.put(QueueItem(QueuePriority.HIGH, CancelAbortEvent(done_event=ev)))
+            try:
+                ev.wait()
+                pv.post(0)
+                op.done()
+            except Exception as e:  # ruff:ignore[blind-except]
+                op.done(error=f"Failed to cancel abort: {e}")
 
         @self.frame_sync_select_sp.put
         def frame_sync_select_sp_put(pv: SharedPV, op: ServerOperation) -> None:
@@ -228,10 +261,31 @@ class StaticPVs:
         def num_periods_sp_put(pv: SharedPV, op: ServerOperation) -> None:
             value = int(op.value())
             logger.info("put with %s to num_periods_sp", value)
+            if value < 1:
+                op.done(error="Max Number of Period must be greater than 0")
+                return
+
+            if value < self.period_rbv.current():
+                logger.warning(
+                    "num_periods_sp: %s, is less than period: %s, so setting current period to 1",
+                    value,
+                    self.period_rbv.current(),
+                )
+                evp = EventWithError()
+                queue.put(
+                    QueueItem(QueuePriority.HIGH, CurrentPeriodSetEvent(value=1, done_event=evp))
+                )
+                try:
+                    evp.wait()
+                    self.period_sp.post(1, timestamp=time.time())
+                except Exception as e:  # ruff:ignore[blind-except]
+                    op.done(error=f"Failed to set period_sp: {e}")
+
             ev = EventWithError()
             queue.put(
                 QueueItem(QueuePriority.HIGH, NumberOfPeriodsSetEvent(value=value, done_event=ev))
             )
+
             try:
                 ev.wait()
                 pv.post(value, timestamp=time.time())
@@ -245,6 +299,12 @@ class StaticPVs:
             logger.info("put with %s to period_sp", value)
             if value < 1:
                 op.done(error="Period must be greater than 0")
+                return
+            num_of_period = int(self.num_periods_rbv.current())
+            if value > num_of_period:
+                op.done(
+                    error=f"Period must not be greater than Max Number of Period: {num_of_period}"
+                )
                 return
             ev = EventWithError()
             queue.put(
@@ -260,7 +320,25 @@ class StaticPVs:
         @self.period_type_sp.put
         def period_type_sp_put(pv: SharedPV, op: ServerOperation) -> None:
             value = op.value()
-            logger.info("put with %s to period_sp", value)
+            logger.info("put with %s to period_type_sp", value)
+            period_type = self.period_type_rbv.current()
+
+            if PeriodMode[str(value)] == PeriodMode.COMPUTER and PeriodMode[str(period_type)] in {
+                PeriodMode.EXTERNAL,
+                PeriodMode.LOOK_UP_TABLE,
+            }:
+                logger.info("Old Period Mode: %s, New Period Mode: %s", period_type, value)
+                logger.info("Resetting Period to: 1")
+                evp = EventWithError()
+                queue.put(
+                    QueueItem(QueuePriority.HIGH, CurrentPeriodSetEvent(value=1, done_event=evp))
+                )
+                try:
+                    evp.wait()
+                    self.period_sp.post(1, timestamp=time.time())
+                except Exception as e:  # ruff:ignore[blind-except]
+                    op.done(error=f"Failed to set period_sp: {e}")
+
             ev = EventWithError()
             queue.put(
                 QueueItem(
@@ -273,7 +351,7 @@ class StaticPVs:
                 pv.post(value, timestamp=time.time())
                 op.done()
             except Exception as e:  # ruff:ignore[blind-except]
-                op.done(error=f"Failed to set period_sp: {e}")
+                op.done(error=f"Failed to set period_type_sp: {e}")
 
         @self.pause.put
         def pause_put(pv: SharedPV, op: ServerOperation) -> None:
@@ -310,6 +388,30 @@ class StaticPVs:
                 op.done()
             except Exception as e:  # ruff:ignore[blind-except]
                 op.done(error=f"Failed to resume: {e}")
+
+        @self.detector_spectrum_mapping.put
+        def detector_spectrum_mapping_put(pv: SharedPV, op: ServerOperation) -> None:
+            rows = op.value()
+            logger.info("detector spectrum mapping put with %s", rows)
+            try:
+                d = DetectorSpectraMapping.model_validate(rows)
+                queue.put(
+                    QueueItem(
+                        QueuePriority.HIGH,
+                        DetSpecMapChangeEvent(value=d),
+                    )
+                )
+                pv.post(d.model_dump())
+                op.done()
+
+            except ValidationError as e:
+                msg = f"Failed to validate new detector spectrum mapping: {e}"
+                logger.error(msg)
+                op.done(error=msg)
+            except Exception as e:  # ruff:ignore[blind-except]
+                msg = f"Failed to set detector spectrum mapping: {e}"
+                logger.error(msg)
+                op.done(error=msg)
 
         @self.frame_sync_delay_sp.put
         def frame_sync_delay_sp_put(pv: SharedPV, op: ServerOperation) -> None:
@@ -398,6 +500,8 @@ def static_pv_provider(
     static_provider.add(f"{pv_prefix}ENDRUN", static_pvs.end)
     static_provider.add(f"{pv_prefix}PAUSERUN", static_pvs.pause)
     static_provider.add(f"{pv_prefix}RESUMERUN", static_pvs.resume)
+    static_provider.add(f"{pv_prefix}ABORTRUN", static_pvs.abort)
+    static_provider.add(f"{pv_prefix}RECOVERRUN", static_pvs.cancel_abort)
     static_provider.add(f"{pv_prefix}RUNNUMBER", static_pvs.run_number)
     static_provider.add(f"{pv_prefix}IRUNNUMBER", static_pvs.i_run_number)
     static_provider.add(f"{pv_prefix}DAETIMINGSOURCE", static_pvs.frame_sync_select_rbv)
@@ -412,6 +516,7 @@ def static_pv_provider(
     static_provider.add(f"{pv_prefix}PERIOD:SP", static_pvs.period_sp)
     static_provider.add(f"{pv_prefix}PERIODTYPE", static_pvs.period_type_rbv)
     static_provider.add(f"{pv_prefix}PERIODTYPE:SP", static_pvs.period_type_sp)
+    static_provider.add(f"{pv_prefix}DETSPECMAP", static_pvs.detector_spectrum_mapping)
     static_provider.add(f"{pv_prefix}FRAME_SYNC_DELAY", static_pvs.frame_sync_delay_rbv)
     static_provider.add(f"{pv_prefix}FRAME_SYNC_DELAY:SP", static_pvs.frame_sync_delay_sp)
     static_provider.add(f"{pv_prefix}RUN_START_GPS_TIME", static_pvs.run_start_gps_time)

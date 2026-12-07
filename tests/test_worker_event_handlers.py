@@ -1,3 +1,4 @@
+import datetime
 import ipaddress
 import socket
 import threading
@@ -15,7 +16,7 @@ from streaming_data_types import (
 )
 
 from kafka_dae_control.config import ControlConfig
-from kafka_dae_control.data import Data
+from kafka_dae_control.data import Data, DetectorSpectraMapping
 from kafka_dae_control.defaults import (
     PAUSE_VETO_TOGGLE_BIT,
     RC_VETO_TOGGLE_BIT,
@@ -68,6 +69,12 @@ def test_beginning_starts_hardware_sends_run_start_and_sets_running(
     data.running = False
     data.period_mode_sp = PeriodMode.EXTERNAL
     data.num_periods_sp = 69
+    data.detector_spectrum_mapping = DetectorSpectraMapping.model_validate(
+        [
+            {"det": 101, "spec": 1},
+            {"det": 102, "spec": 2},
+        ]
+    )
     producer = Mock()
     sock = Mock()
     sock_lock = MagicMock(spec=RLock())
@@ -126,6 +133,10 @@ def test_beginning_starts_hardware_sends_run_start_and_sets_running(
         assert run_start.run_name == "TESTINST00000123"
         assert run_start.nexus_structure == nexus_structure
         assert run_start.n_periods == 69
+        assert run_start.detector_spectrum_map is not None
+        assert run_start.detector_spectrum_map[0].tolist() == [1, 2]
+        assert run_start.detector_spectrum_map[1].tolist() == [101, 102]
+        assert run_start.detector_spectrum_map[2] == 3
 
         producer.flush.assert_called_once()
         assert sock_lock.__enter__.called
@@ -598,7 +609,7 @@ def test_set_current_period_fails_errors(m: Mock, data: Data, conf: ControlConfi
 
 @pytest.mark.parametrize(
     "period_mode",
-    [PeriodMode.LOOK_UP_TABLE, PeriodMode.EXTERNAL, PeriodMode.COMPUTER, PeriodMode.NOT_USED],
+    [PeriodMode.LOOK_UP_TABLE, PeriodMode.EXTERNAL, PeriodMode.COMPUTER],
 )
 @patch("kafka_dae_control.worker_event_handlers.write_verify")
 def test_set_period_mode_writes_to_hardware(
@@ -735,3 +746,102 @@ def test_exception_during_end_in_gpstime_read_logs(
             PriorityQueue[QueueItem](),
         )
         assert "Failed to read the GPS time words: " in caplog.text
+def test_abort_does_not_increment_run_number(
+    data: Data, conf: ControlConfig, caplog: pytest.LogCaptureFixture
+):
+    data.job_id = "job-id-123"
+    data.run_number = 7
+    data.running = True
+    producer = Mock()
+    sock = Mock()
+    sock_lock = MagicMock(spec=RLock())
+    done_event = Mock()
+
+    with patch("kafka_dae_control.worker_event_handlers.write_AND_INV_then_verify"):
+        producer.flush.side_effect = done_event.set()
+        handle_end(
+            data=data,
+            config=conf,
+            producer=producer,
+            sock=sock,
+            sock_lock=sock_lock,
+            done_event=done_event,
+            queue=PriorityQueue[QueueItem](),
+            abort=True,
+        )
+        assert data.run_number == 7
+
+
+def test_recover_sends_same_run_start_blob_with_different_job_id(data: Data, conf: ControlConfig):
+    data.run_number = 123
+    data.running = False
+    data.job_id = "job-12345"
+
+    data.most_recent_run_start_args = {
+        "job_id": "job-12345",
+        "filename": "blah.nxs",
+        "start_time": datetime.MINYEAR,
+        "run_name": "blah1",
+        "nexus_structure": "{}",
+        "instrument_name": "aninstrument",
+        "control_topic": "run-info-topic",
+        "n_periods": 234,
+    }
+    producer = Mock()
+    sock = Mock()
+    sock_lock = MagicMock(spec=RLock())
+    done_event = Mock()
+
+    conf.board_ip = ipaddress.IPv4Address("127.0.0.1")
+    conf.runinfo_topic = "run-info-topic"
+
+    with (
+        patch("kafka_dae_control.worker_event_handlers.write_verify"),
+        patch(
+            "kafka_dae_control.worker_event_handlers.handle_pause_or_resume",
+            side_effect=pause_or_resume_side_effect_set,
+        ),
+    ):
+        producer.flush.side_effect = done_event.set()
+
+        handle_begin(
+            data=data,
+            config=conf,
+            producer=producer,
+            sock=sock,
+            sock_lock=sock_lock,
+            done_event=done_event,
+            queue=PriorityQueue[QueueItem](),
+            to_pause=False,
+            to_recover=True,
+        )
+
+        producer.produce.assert_called_once()
+        topic, blob = producer.produce.call_args.args
+        assert topic == "run-info-topic"
+
+        run_start = deserialise_pl72(blob)
+        assert run_start.job_id != "job-12345"
+        assert run_start.instrument_name == "aninstrument"
+        assert run_start.control_topic == "run-info-topic"
+        assert run_start.run_name == "blah1"
+        assert run_start.nexus_structure == "{}"
+        assert run_start.n_periods == 234
+        assert data.run_number == 123
+
+
+def test_recover_with_no_recent_run_start_raises(data: Data, conf: ControlConfig):
+    data.running = False
+    data.most_recent_run_start_args = {}
+    with pytest.raises(OSError, match=r"Cannot recover run - last run start does not exist."):
+        handle_begin(
+            config=conf,
+            data=data,
+            producer=Mock(),
+            sock=Mock(),
+            sock_lock=MagicMock(spec=RLock()),
+            done_event=Mock(),
+            queue=Mock(),
+            to_pause=False,
+            to_recover=True,
+        )
