@@ -728,9 +728,7 @@ def test_exception_during_end_in_gpstime_read_logs(
     data.running = True
     sock_lock = MagicMock(spec=RLock())
     with (
-        patch(
-            "kafka_dae_control.worker_event_handlers.write_AND_INV_then_verify"
-        ),
+        patch("kafka_dae_control.worker_event_handlers.write_AND_INV_then_verify"),
         patch(
             "kafka_dae_control.worker_event_handlers.read",
             side_effect=Exception,
