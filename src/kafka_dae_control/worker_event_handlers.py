@@ -38,6 +38,7 @@ from kafka_dae_control.gps_time import gps_words_to_nanoseconds_since_epoch
 from kafka_dae_control.metrics import (
     BEGIN_RUN_FAILURES,
     END_RUN_FAILURES,
+    HARDWARE_POLL_FAILURES,
     HARDWARE_SETPOINT_FAILURES,
     KAFKA_DELIVERY_FAILURES,
     KAFKA_DELIVERY_SUCCESS,
@@ -160,7 +161,7 @@ def handle_begin(  # ruff:ignore[too-many-arguments, too-many-positional-argumen
                     run_start_gps_time_msb_readback, run_start_gps_time_lsb_readback
                 )
         except Exception:
-            HARDWARE_SETPOINT_FAILURES.inc()
+            HARDWARE_POLL_FAILURES.inc()
             logger.exception("Failed to read the GPS time words: ")
         blob = serialise_pl72(
             job_id=data.job_id,
@@ -240,21 +241,27 @@ def handle_end(  # ruff:ignore[too-many-arguments, too-many-positional-arguments
                 data=RunRegister.ETHERNET_OVERRIDE,
                 verify=lambda x: x & RunRegister.STATUS_RUNNING == 0,
             )
-        run_end_gps_time_msb_readback = read(
-            sock,
-            config.board_ip,
-            address=config.register_map[Registers.RUN_END_GPS_TIME_MSB],
-            port=config.read_port,
-        )
-        run_end_gps_time_lsb_readback = read(
-            sock,
-            config.board_ip,
-            address=config.register_map[Registers.RUN_END_GPS_TIME_LSB],
-            port=config.read_port,
-        )
-        data.run_end_gps_time_rbv = gps_words_to_nanoseconds_since_epoch(
-            run_end_gps_time_msb_readback, run_end_gps_time_lsb_readback
-        )
+        try:
+            with sock_lock:
+                run_end_gps_time_msb_readback = read(
+                    sock,
+                    config.board_ip,
+                    address=config.register_map[Registers.RUN_END_GPS_TIME_MSB],
+                    port=config.read_port,
+                )
+                run_end_gps_time_lsb_readback = read(
+                    sock,
+                    config.board_ip,
+                    address=config.register_map[Registers.RUN_END_GPS_TIME_LSB],
+                    port=config.read_port,
+                )
+                data.run_end_gps_time_rbv = gps_words_to_nanoseconds_since_epoch(
+                    run_end_gps_time_msb_readback, run_end_gps_time_lsb_readback
+                )
+        except Exception:
+            HARDWARE_POLL_FAILURES.inc()
+            logger.exception("Failed to read the GPS time words: ")
+
         blob = serialise_6s4t(
             job_id=data.job_id,
             stop_time=datetime.now(ZoneInfo("Europe/London")),

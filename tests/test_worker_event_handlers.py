@@ -709,3 +709,29 @@ def test_change_frame_sync_delay_fails_to_write_to_hardware(
     assert "Failed to set frame_sync_delay" in caplog.text
     assert done_event.is_set()
     assert done_event.err is not None
+
+
+def test_exception_during_end_in_gpstime_read_logs(
+    data: Data, conf: ControlConfig, caplog: pytest.LogCaptureFixture
+):
+    data.running = True
+    sock_lock = MagicMock(spec=RLock())
+    with (
+        patch(
+            "kafka_dae_control.worker_event_handlers.write_AND_INV_then_verify"
+        ),
+        patch(
+            "kafka_dae_control.worker_event_handlers.read",
+            side_effect=Exception,
+        ),
+    ):
+        handle_end(
+            conf,
+            data,
+            Mock(),
+            Mock(),
+            sock_lock,
+            Mock(),
+            PriorityQueue[QueueItem](),
+        )
+        assert "Failed to read the GPS time words: " in caplog.text
