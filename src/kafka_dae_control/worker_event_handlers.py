@@ -79,7 +79,7 @@ def delivery_report_set_error_or_done(
         done_event.set()
 
 
-def handle_begin(  # ruff:ignore[too-many-arguments, too-many-positional-arguments]
+def handle_begin(  # ruff:ignore[too-many-arguments, too-many-statements, too-many-positional-arguments]
     config: ControlConfig,
     data: Data,
     producer: Producer,

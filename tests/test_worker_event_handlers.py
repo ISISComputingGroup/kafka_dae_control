@@ -746,6 +746,8 @@ def test_exception_during_end_in_gpstime_read_logs(
             PriorityQueue[QueueItem](),
         )
         assert "Failed to read the GPS time words: " in caplog.text
+
+
 def test_abort_does_not_increment_run_number(
     data: Data, conf: ControlConfig, caplog: pytest.LogCaptureFixture
 ):

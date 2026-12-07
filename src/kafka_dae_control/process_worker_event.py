@@ -51,7 +51,7 @@ from kafka_dae_control.worker_event_types import (
 logger = logging.getLogger(__name__)
 
 
-def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many-arguments, too-many-branches]
+def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many-statements, too-many-arguments, too-many-branches]
     queue: PriorityQueue[QueueItem],
     worker_event: WorkerEvent,
     config: ControlConfig,
