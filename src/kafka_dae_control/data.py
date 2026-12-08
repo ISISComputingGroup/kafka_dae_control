@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, RootModel, model_validator
 from streaming_data_types.run_start_pl72 import DetectorSpectrumMap
 
 from kafka_dae_control.defaults import NUM_VETOES, FrameSyncSelect, PeriodMode
+from kafka_dae_control.gps_time import format_timestamp
 
 logger = logging.getLogger(__name__)
 
@@ -136,3 +137,25 @@ class Data(BaseModel):
 
     last_hardware_update_ok: bool = False
     """Whether the most recent hardware update successfully polled the hardware."""
+
+    run_start_gps_time_rbv: int = 0
+    """The GPS time at start of run"""
+
+    run_end_gps_time_rbv: int = 0
+    """The GPS time at end of run"""
+
+    @property
+    def run_start_gps_time_str_rbv(self) -> str:
+        """The formatted GPS time of the most recent start of the run."""
+        returned = "N/A"
+        if self.run_start_gps_time_rbv > 0:
+            returned = format_timestamp(self.run_start_gps_time_rbv)
+        return returned
+
+    @property
+    def run_end_gps_time_str_rbv(self) -> str:
+        """The formatted GPS time of the most recent stop of the run."""
+        returned = "N/A"
+        if self.run_end_gps_time_rbv > 0:
+            returned = format_timestamp(self.run_end_gps_time_rbv)
+        return returned
