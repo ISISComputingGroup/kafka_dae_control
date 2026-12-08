@@ -25,13 +25,13 @@ Setting this PV to `1` triggers an event which firstly stops the hardware by set
 
 This is used for pausing a run. 
 
-Setting this PV to `1` triggers an event which sets the {ref}`softwarevetoesregister` bit `5` to 1.
+Setting this PV to `1` triggers an event which sets the {ref}`softwarevetoesregister` bit `6` to 1.
 
 ## `RESUMERUN`
 
 This is used for resuming a run. 
 
-Setting this PV to `1` triggers an event which sets the {ref}`softwarevetoesregister` bit `5` to 0.
+Setting this PV to `1` triggers an event which sets the {ref}`softwarevetoesregister` bit `6` to 0.
 
 ## `ABORTRUN`
 
@@ -96,6 +96,18 @@ These PVs are in units of μs and must be set to a non-negative integer.
 See {external+ibex_developers_manual:doc}`specific_iocs/datastreaming/ADRs/009_frame_sync_delay` for further details
 about frame-sync delays.
 
-## `LATEST_BOOT_TIME_MSB` / `LATEST_BOOT_TIME_LSB`
+## `RUN_START_GPS_TIME` / `RUN_END_GPS_TIME`
 
-These PVs store the MASB/LSB of the last boot time of the streaming control board.
+These PVs gather the GPS Time corresponding to the START/END of the run, in nanoseconds since the UNIX epoch.
+
+These PVs are in units of nanoseconds and calculated from the most and least significant words returned by the hardware.
+
+## `DETSPECMAP`
+
+This is an `NTTable` PV which holds an array of detector(`det`)-spectrum(`spec`) mapping pairs. See {external+ibex_developers_manual:doc}`here <specific_iocs/dae/DAE-PVs>` for more information on this. It is designed to be used by clients, such as `genie`, to set the detector-spectrum mapping for an instrument. 
+
+An example of how to set this via `pvput` would be `pvput <prefix>:KDAECTRL:DETSPECMAP '{"value":{"det":[101,201,301],"spec":[1,2,3]}}'`
+
+## `LATEST_BOOT_TIME` 
+
+This PV stores the last boot time of the streaming control board, in nanoseconds since the UNIX epoch.

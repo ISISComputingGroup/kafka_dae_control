@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy import typing as npt
 
+from kafka_dae_control.data import DetectorSpectraMapping
 from kafka_dae_control.defaults import FrameSyncSelect, PeriodMode
 from kafka_dae_control.event_with_error import EventWithError
 
@@ -65,6 +66,10 @@ class HardwareUpdate:
     period_number_limit: int
     period_mode: PeriodMode
     frame_sync_delay: int
+    run_start_gps_time_msb: int
+    run_end_gps_time_msb: int
+    run_start_gps_time_lsb: int
+    run_end_gps_time_lsb: int
     latest_boot_time_msb: int
     latest_boot_time_lsb: int
 
@@ -118,6 +123,11 @@ class PauseResumeEvent(WorkerEventWithValue[bool], DoneEvent):
 
 
 @dataclass
+class DetSpecMapChangeEvent(WorkerEventWithValue[DetectorSpectraMapping]):
+    """An event signalling a det spec map change."""
+
+
+@dataclass
 class FrameSyncDelaySetpointEvent(WorkerEventWithValue[int], DoneEvent):
     """An event signalling a frame sync delay setpoint."""
 
@@ -136,6 +146,7 @@ WorkerEvent = (
     | PeriodModeSetEvent
     | PauseResumeEvent
     | RunControlUpdateEvent
+    | DetSpecMapChangeEvent
     | FrameSyncDelaySetpointEvent
     | CancelAbortEvent
 )

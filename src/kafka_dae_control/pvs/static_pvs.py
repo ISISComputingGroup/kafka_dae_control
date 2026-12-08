@@ -4,11 +4,12 @@ import logging
 import time
 from queue import PriorityQueue
 
-from p4p.nt import NTEnum, NTScalar
+from p4p.nt import NTEnum, NTScalar, NTTable
 from p4p.server import ServerOperation, StaticProvider
 from p4p.server.thread import SharedPV
+from pydantic import ValidationError
 
-from kafka_dae_control.data import Data
+from kafka_dae_control.data import Data, DetectorSpectraMapping
 from kafka_dae_control.defaults import NOT_SETTABLE_PERIOD_MODES, FrameSyncSelect, PeriodMode
 from kafka_dae_control.event_with_error import EventWithError
 from kafka_dae_control.queue_utils import QueueItem, QueuePriority
@@ -16,6 +17,7 @@ from kafka_dae_control.worker_event_types import (
     BeginEvent,
     CancelAbortEvent,
     CurrentPeriodSetEvent,
+    DetSpecMapChangeEvent,
     EndEvent,
     FrameSyncDelaySetpointEvent,
     FrameSyncSelectChangeEvent,
@@ -126,6 +128,10 @@ class StaticPVs:
                 "index": data.period_mode_sp,
             },
         )
+        self.detector_spectrum_mapping = SharedPV(
+            nt=NTTable([("det", "i"), ("spec", "i")]),
+            initial=data.detector_spectrum_mapping.model_dump(),
+        )
         self.frame_sync_delay_rbv = SharedPV(
             nt=NTScalar(display=True, form=True),
             initial={
@@ -143,11 +149,24 @@ class StaticPVs:
             },
         )
 
-        self.latest_boot_time_msb = SharedPV(
-            nt=NTScalar("L", display=True, form=True), initial={"value": data.latest_boot_time_msb}
+        self.run_start_gps_time = SharedPV(
+            nt=NTScalar("L", display=True, form=True),
+            initial={"value": data.run_start_gps_time_rbv},
         )
-        self.latest_boot_time_lsb = SharedPV(
-            nt=NTScalar("L", display=True, form=True), initial={"value": data.latest_boot_time_lsb}
+        self.run_end_gps_time = SharedPV(
+            nt=NTScalar("L", display=True, form=True), initial={"value": data.run_end_gps_time_rbv}
+        )
+        self.run_start_gps_time_str = SharedPV(
+            nt=NTScalar("s", display=True, form=True),
+            initial={"value": data.run_start_gps_time_str_rbv},
+        )
+        self.run_end_gps_time_str = SharedPV(
+            nt=NTScalar("s", display=True, form=True),
+            initial={"value": data.run_end_gps_time_str_rbv},
+        )
+
+        self.latest_boot_time = SharedPV(
+            nt=NTScalar("L", display=True, form=True), initial={"value": data.latest_boot_time}
         )
 
         @self.begin_run_ex.put  # pragma: no cover
@@ -262,8 +281,7 @@ class StaticPVs:
                 )
                 try:
                     evp.wait()
-                    self.period_sp.post(value, timestamp=time.time())
-                    op.done()
+                    self.period_sp.post(1, timestamp=time.time())
                 except Exception as e:  # ruff:ignore[blind-except]
                     op.done(error=f"Failed to set period_sp: {e}")
 
@@ -321,8 +339,7 @@ class StaticPVs:
                 )
                 try:
                     evp.wait()
-                    self.period_sp.post(value, timestamp=time.time())
-                    op.done()
+                    self.period_sp.post(1, timestamp=time.time())
                 except Exception as e:  # ruff:ignore[blind-except]
                     op.done(error=f"Failed to set period_sp: {e}")
 
@@ -375,6 +392,30 @@ class StaticPVs:
                 op.done()
             except Exception as e:  # ruff:ignore[blind-except]
                 op.done(error=f"Failed to resume: {e}")
+
+        @self.detector_spectrum_mapping.put
+        def detector_spectrum_mapping_put(pv: SharedPV, op: ServerOperation) -> None:
+            rows = op.value()
+            logger.info("detector spectrum mapping put with %s", rows)
+            try:
+                d = DetectorSpectraMapping.model_validate(rows)
+                queue.put(
+                    QueueItem(
+                        QueuePriority.HIGH,
+                        DetSpecMapChangeEvent(value=d),
+                    )
+                )
+                pv.post(d.model_dump())
+                op.done()
+
+            except ValidationError as e:
+                msg = f"Failed to validate new detector spectrum mapping: {e}"
+                logger.error(msg)
+                op.done(error=msg)
+            except Exception as e:  # ruff:ignore[blind-except]
+                msg = f"Failed to set detector spectrum mapping: {e}"
+                logger.error(msg)
+                op.done(error=msg)
 
         @self.frame_sync_delay_sp.put
         def frame_sync_delay_sp_put(pv: SharedPV, op: ServerOperation) -> None:
@@ -434,8 +475,11 @@ class StaticPVs:
         self.period_rbv.post(data.current_period_rbv, **kwargs)
         self.period_type_rbv.post(data.period_mode_rbv.name, **kwargs)
         self.frame_sync_delay_rbv.post(data.frame_sync_delay_rbv, **kwargs)
-        self.latest_boot_time_msb.post(data.latest_boot_time_msb, **kwargs)
-        self.latest_boot_time_lsb.post(data.latest_boot_time_lsb, **kwargs)
+        self.run_start_gps_time.post(data.run_start_gps_time_rbv, **kwargs)
+        self.run_end_gps_time.post(data.run_end_gps_time_rbv, **kwargs)
+        self.run_start_gps_time_str.post(data.run_start_gps_time_str_rbv, **kwargs)
+        self.run_end_gps_time_str.post(data.run_end_gps_time_str_rbv, **kwargs)
+        self.latest_boot_time.post(data.latest_boot_time, **kwargs)
 
 
 def static_pv_provider(
@@ -477,9 +521,13 @@ def static_pv_provider(
     static_provider.add(f"{pv_prefix}PERIOD:SP", static_pvs.period_sp)
     static_provider.add(f"{pv_prefix}PERIODTYPE", static_pvs.period_type_rbv)
     static_provider.add(f"{pv_prefix}PERIODTYPE:SP", static_pvs.period_type_sp)
+    static_provider.add(f"{pv_prefix}DETSPECMAP", static_pvs.detector_spectrum_mapping)
     static_provider.add(f"{pv_prefix}FRAME_SYNC_DELAY", static_pvs.frame_sync_delay_rbv)
     static_provider.add(f"{pv_prefix}FRAME_SYNC_DELAY:SP", static_pvs.frame_sync_delay_sp)
-    static_provider.add(f"{pv_prefix}LATEST_BOOT_TIME_MSB", static_pvs.latest_boot_time_msb)
-    static_provider.add(f"{pv_prefix}LATEST_BOOT_TIME_LSB", static_pvs.latest_boot_time_lsb)
+    static_provider.add(f"{pv_prefix}RUN_START_GPS_TIME", static_pvs.run_start_gps_time)
+    static_provider.add(f"{pv_prefix}RUN_END_GPS_TIME", static_pvs.run_end_gps_time)
+    static_provider.add(f"{pv_prefix}RUN_START_GPS_TIME_STR", static_pvs.run_start_gps_time_str)
+    static_provider.add(f"{pv_prefix}RUN_END_GPS_TIME_STR", static_pvs.run_end_gps_time_str)
+    static_provider.add(f"{pv_prefix}LATEST_BOOT_TIME", static_pvs.latest_boot_time)
 
     return static_pvs, static_provider

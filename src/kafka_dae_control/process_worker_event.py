@@ -12,10 +12,12 @@ from kafka_dae_control.comms import set_board_response_ip
 from kafka_dae_control.config import ControlConfig
 from kafka_dae_control.data import Data
 from kafka_dae_control.event_with_error import EventWithError
+from kafka_dae_control.gps_time import gps_words_to_nanoseconds_since_epoch
 from kafka_dae_control.metrics import (
     UNHANDLED_WORKER_EVENT_FAILURES,
 )
 from kafka_dae_control.queue_utils import QueueItem
+from kafka_dae_control.save_restore import save_file
 from kafka_dae_control.worker_event_handlers import (
     handle_begin,
     handle_end,
@@ -33,6 +35,7 @@ from kafka_dae_control.worker_event_types import (
     BlocksUpdateEvent,
     CancelAbortEvent,
     CurrentPeriodSetEvent,
+    DetSpecMapChangeEvent,
     EndEvent,
     FrameSyncDelaySetpointEvent,
     FrameSyncSelectChangeEvent,
@@ -51,7 +54,7 @@ from kafka_dae_control.worker_event_types import (
 logger = logging.getLogger(__name__)
 
 
-def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many-arguments, too-many-branches]
+def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many-statements, too-many-arguments, too-many-branches]
     queue: PriorityQueue[QueueItem],
     worker_event: WorkerEvent,
     config: ControlConfig,
@@ -91,8 +94,15 @@ def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many
                     data.period_mode_rbv = value.period_mode
                     data.frame_sync_delay_rbv = value.frame_sync_delay
                     data.last_hardware_update_ok = True
-                    data.latest_boot_time_msb = value.latest_boot_time_msb
-                    data.latest_boot_time_lsb = value.latest_boot_time_lsb
+                    data.run_start_gps_time_rbv = gps_words_to_nanoseconds_since_epoch(
+                        value.run_start_gps_time_msb, value.run_start_gps_time_lsb
+                    )
+                    data.run_end_gps_time_rbv = gps_words_to_nanoseconds_since_epoch(
+                        value.run_end_gps_time_msb, value.run_end_gps_time_lsb
+                    )
+                    data.latest_boot_time = gps_words_to_nanoseconds_since_epoch(
+                        value.latest_boot_time_msb, value.latest_boot_time_lsb
+                    )
 
             case HardwareUpdateFailedEvent():
                 data.last_hardware_update_ok = False
@@ -126,6 +136,9 @@ def process_worker_event(  # ruff:ignore[too-many-positional-arguments, too-many
                 handle_pause_or_resume(value, config, data, sock, sock_lock, done_event)
             case RunControlUpdateEvent(value=value):
                 handle_run_control_update(value, config, sock, sock_lock)
+            case DetSpecMapChangeEvent(value=value):
+                data.detector_spectrum_mapping = value
+                save_file(data, state_file=config.state_file)
             case FrameSyncDelaySetpointEvent(value=value, done_event=done_event):
                 handle_frame_sync_delay_setpoint_change(
                     value, config, data, sock, sock_lock, done_event
@@ -162,16 +175,16 @@ def check_reboot_resend_settings(  # ruff:ignore[too-many-positional-arguments, 
         value: the hardware update event
 
     """
-    saved_is_not_zero = data.latest_boot_time_msb != 0 or data.latest_boot_time_lsb != 0
-    hardware_is_not_zero = value.latest_boot_time_msb != 0 or value.latest_boot_time_lsb != 0
+    hardware_boot_time = gps_words_to_nanoseconds_since_epoch(
+        value.latest_boot_time_msb, value.latest_boot_time_lsb
+    )
     reset = False
-    if (
-        saved_is_not_zero
-        and hardware_is_not_zero
-        and data.latest_boot_time_msb != value.latest_boot_time_msb
+    if data.latest_boot_time != 0 and (
+        hardware_boot_time == 0
+        or (hardware_boot_time not in {0, data.latest_boot_time})
     ):
         reset = True
-        if data.latest_boot_time_msb > value.latest_boot_time_msb:
+        if data.latest_boot_time > hardware_boot_time:
             logger.warning("Boot time seems to have gone backwards. Restoring from saved values.")
 
         set_period_mode(

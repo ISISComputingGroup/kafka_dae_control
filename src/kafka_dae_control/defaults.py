@@ -32,6 +32,10 @@ class Registers(StrEnum):
     VETO_TOGGLE = "vetoes_software"
 
     FRAME_SYNC_DELAY_REGISTER = "frame_sync_delay"
+    RUN_START_GPS_TIME_MSB = "run_start_gps_time_msb"
+    RUN_END_GPS_TIME_MSB = "run_end_gps_time_msb"
+    RUN_START_GPS_TIME_LSB = "run_start_gps_time_lsb"
+    RUN_END_GPS_TIME_LSB = "run_end_gps_time_lsb"
     LATEST_BOOT_TIME_MSB_REGISTER = "boot_time_msb"
     LATEST_BOOT_TIME_LSB_REGISTER = "boot_time_lsb"
 
@@ -42,6 +46,8 @@ class FrameSyncSelect(IntEnum):
     INTERNAL_TEST_CLOCK = 0
     SMP = 1
     ISIS = 2
+    ISIS_FIRST_TS1 = 3
+    ISIS_TS1_ONLY = 4
     UNKNOWN = -1
 
 

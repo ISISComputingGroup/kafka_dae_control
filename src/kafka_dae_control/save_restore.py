@@ -10,8 +10,8 @@ RUN_NUMBER_KEY = "run_number"
 JOB_ID_KEY = "job_id"
 RUNNING_KEY = "running"
 VETOES_KEY = "vetoes"
-LATEST_BOOT_TIME_MSB = "latest_boot_time_msb"
-LATEST_BOOT_TIME_LSB = "latest_boot_time_lsb"
+DETSPECMAP_KEY = "detector_spectrum_mapping"
+LATEST_BOOT_TIME = "latest_boot_time"
 FRAME_SYNC_SEL = "frame_sync_select"
 FRAME_SYNC_DELAY = "frame_sync_delay"
 PERIOD_MODE = "period_mode"
@@ -37,8 +37,8 @@ def save_file(data: "Data", *_: int | str, state_file: Path) -> None:
                 RUN_NUMBER_KEY: data.run_number,
                 JOB_ID_KEY: data.job_id,
                 VETOES_KEY: data.vetoes,
-                LATEST_BOOT_TIME_MSB: data.latest_boot_time_msb,
-                LATEST_BOOT_TIME_LSB: data.latest_boot_time_lsb,
+                DETSPECMAP_KEY: data.detector_spectrum_mapping.model_dump(),
+                LATEST_BOOT_TIME: data.latest_boot_time,
                 FRAME_SYNC_SEL: data.frame_sync_select_rbv,
                 FRAME_SYNC_DELAY: data.frame_sync_delay_rbv,
                 PERIOD_MODE: data.period_mode_rbv,

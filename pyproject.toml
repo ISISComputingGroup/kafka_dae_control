@@ -28,7 +28,7 @@ classifiers = [
 
 dependencies = [
   "p4p", # For serving kdaectrl PVs
-  "isis-streaming-data-types>=0.1.2", # for constructing run starts/stops.
+  "isis-streaming-data-types>=0.1.6", # for constructing run starts/stops.
   "confluent-kafka", # For kafka ops
   "pyepics", # for getting parts of run-start nexus structure from blockserver
   "ibex-non-ca-helpers", # for utilities like dehex_and_decompress
@@ -53,7 +53,7 @@ doc = [
 ]
 lint = [
   "pyright",
-  "ruff==0.17.3",
+  "ruff==0.17.6",
 ]
 test = [
   "lewis",

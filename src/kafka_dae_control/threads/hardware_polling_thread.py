@@ -73,7 +73,7 @@ def hardware_poll_thread(
         sleep(config.poll_interval_s)
 
 
-def poll_hardware(
+def poll_hardware(  # ruff:ignore[too-many-locals]
     config: ControlConfig,
     queue: PriorityQueue[QueueItem],
     sock: socket.SocketType,
@@ -124,9 +124,12 @@ def poll_hardware(
             period_control_readback = _read(Registers.PERIOD_CONTROL)
 
             frame_sync_delay_readback = _read(Registers.FRAME_SYNC_DELAY_REGISTER)
+            run_start_gps_time_msb_readback = _read(Registers.RUN_START_GPS_TIME_MSB)
+            run_end_gps_time_msb_readback = _read(Registers.RUN_END_GPS_TIME_MSB)
+            run_start_gps_time_lsb_readback = _read(Registers.RUN_START_GPS_TIME_LSB)
+            run_end_gps_time_lsb_readback = _read(Registers.RUN_END_GPS_TIME_LSB)
 
             latest_boot_time_msb_rbv = _read(Registers.LATEST_BOOT_TIME_MSB_REGISTER)
-
             latest_boot_time_lsb_rbv = _read(Registers.LATEST_BOOT_TIME_LSB_REGISTER)
 
             period_mode_isolated = period_control_readback & ~int(
@@ -149,6 +152,10 @@ def poll_hardware(
             period_mode=period_mode,
             hard_vetoes=veto_control_raw_readback,
             frame_sync_delay=frame_sync_delay_readback,
+            run_start_gps_time_msb=run_start_gps_time_msb_readback,
+            run_end_gps_time_msb=run_end_gps_time_msb_readback,
+            run_start_gps_time_lsb=run_start_gps_time_lsb_readback,
+            run_end_gps_time_lsb=run_end_gps_time_lsb_readback,
             latest_boot_time_msb=latest_boot_time_msb_rbv,
             latest_boot_time_lsb=latest_boot_time_lsb_rbv,
         )
