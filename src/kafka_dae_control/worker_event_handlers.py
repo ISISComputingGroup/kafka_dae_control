@@ -249,9 +249,7 @@ def handle_end(  # ruff:ignore[too-many-arguments, too-many-positional-arguments
         logger.error(e)
         done_event.err = e
         return
-    blob = serialise_6s4t(
-        job_id=data.job_id, stop_time=datetime.now(ZoneInfo("Europe/London")), abort=abort
-    )
+
     try:
         with sock_lock:
             # clear the ethernet override bit.
@@ -287,6 +285,7 @@ def handle_end(  # ruff:ignore[too-many-arguments, too-many-positional-arguments
             job_id=data.job_id,
             stop_time=datetime.now(ZoneInfo("Europe/London")),
             gps_stop_time=data.run_end_gps_time_rbv,
+            abort=abort,
         )
         logger.debug("About to produce blob %s to %s", blob, config.runinfo_topic)
         producer.produce(
