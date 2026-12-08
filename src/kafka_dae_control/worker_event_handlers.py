@@ -112,6 +112,26 @@ def handle_begin(  # ruff:ignore[too-many-arguments, too-many-statements, too-ma
     data.job_id = str(uuid.uuid4())
     run_name = f"{config.instrument_name}{data.run_number:08d}"
 
+    args = dict(data.most_recent_run_start_args)
+    if to_recover:
+        if not args:
+            raise OSError("Cannot recover run - last run start does not exist.")
+        args["job_id"] = data.job_id
+    else:
+        args = {
+            "job_id": data.job_id,
+            "filename": f"{run_name}.nxs",
+            "start_time": datetime.now(ZoneInfo("Europe/London")),
+            "run_name": run_name,
+            "nexus_structure": generate_nexus_structure(config, data),
+            "instrument_name": config.instrument_name,
+            "control_topic": config.runinfo_topic,
+            "n_periods": data.num_periods_sp,
+            "detector_spectrum_map": data.detector_spectrum_mapping.to_df12_blob(),
+            "gps_start_time": data.run_start_gps_time_rbv,
+        }
+        data.most_recent_run_start_args = args
+
     try:
         pause_or_resume_done_event = EventWithError()
         handle_pause_or_resume(to_pause, config, data, sock, sock_lock, pause_or_resume_done_event)
@@ -145,12 +165,6 @@ def handle_begin(  # ruff:ignore[too-many-arguments, too-many-statements, too-ma
                 verify=lambda x: x & RunRegister.STATUS_RUNNING != 0,
             )
 
-        if to_recover:
-            args = dict(data.most_recent_run_start_args)
-            if not args:
-                raise OSError("Cannot recover run - last run start does not exist.")
-            args["job_id"] = data.job_id
-        else:
             try:
                 with sock_lock:
                     run_start_gps_time_msb_readback = read(
@@ -171,19 +185,10 @@ def handle_begin(  # ruff:ignore[too-many-arguments, too-many-statements, too-ma
             except Exception:
                 HARDWARE_POLL_FAILURES.inc()
                 logger.exception("Failed to read the GPS time words: ")
-            args = {
-                "job_id": data.job_id,
-                "filename": f"{run_name}.nxs",
-                "start_time": datetime.now(ZoneInfo("Europe/London")),
-                "run_name": run_name,
-                "nexus_structure": generate_nexus_structure(config, data),
-                "instrument_name": config.instrument_name,
-                "control_topic": config.runinfo_topic,
-                "n_periods": data.num_periods_sp,
-                "detector_spectrum_map": data.detector_spectrum_mapping.to_df12_blob(),
-                "gps_start_time": data.run_start_gps_time_rbv,
-            }
-            data.most_recent_run_start_args = args
+
+            args["gps_start_time"] = data.run_start_gps_time_rbv
+
+        data.most_recent_run_start_args = args
         blob = serialise_pl72(**args)
 
         logger.debug("About to produce blob %s to %s", blob, config.runinfo_topic)
