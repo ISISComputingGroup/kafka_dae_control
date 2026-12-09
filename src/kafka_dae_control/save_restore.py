@@ -34,6 +34,7 @@ def save_file(data: "Data", *_: int | str, state_file: Path) -> None:
     with state_file.open("w", encoding="utf-8") as file:
         json.dump(
             {
+                RUNNING_KEY: data.running,
                 RUN_NUMBER_KEY: data.run_number,
                 JOB_ID_KEY: data.job_id,
                 VETOES_KEY: data.vetoes,

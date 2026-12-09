@@ -29,6 +29,7 @@ from kafka_dae_control.worker_event_handlers import (
     set_current_period,
     set_num_periods,
     set_period_mode,
+    set_running_state,
 )
 from kafka_dae_control.worker_event_types import (
     BeginEvent,
@@ -180,8 +181,7 @@ def check_reboot_resend_settings(  # ruff:ignore[too-many-positional-arguments, 
     )
     reset = False
     if data.latest_boot_time != 0 and (
-        hardware_boot_time == 0
-        or (hardware_boot_time not in {0, data.latest_boot_time})
+        hardware_boot_time == 0 or (hardware_boot_time not in {0, data.latest_boot_time})
     ):
         reset = True
         if data.latest_boot_time > hardware_boot_time:
@@ -236,4 +236,12 @@ def check_reboot_resend_settings(  # ruff:ignore[too-many-positional-arguments, 
             sock_lock=sock_lock,
             done_event=EventWithError(),
         )
+        if data.running:
+            set_running_state(
+                config=config,
+                sock=sock,
+                sock_lock=sock_lock,
+                done_event=EventWithError(),
+            )
+        data.latest_boot_time = hardware_boot_time
     return reset
