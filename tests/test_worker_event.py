@@ -431,7 +431,7 @@ def test_hardware_reboot_resets_data_when_behind(conf: ControlConfig, data: Data
 def test_when_boot_time_mismatch_then_hardware_reset_update_event_sets_data(
     conf: ControlConfig, data: Data
 ):
-    data.running = False
+    data.running = True
     data.last_hardware_update_ok = False
     data.num_periods_rbv = 11
     data.latest_boot_time = gps_words_to_nanoseconds_since_epoch(1001100110011001, 1001100110011001)
@@ -451,6 +451,7 @@ def test_when_boot_time_mismatch_then_hardware_reset_update_event_sets_data(
         patch(
             "kafka_dae_control.process_worker_event.handle_vetoes_change"
         ) as mock_handle_vetoes_change,
+        patch("kafka_dae_control.process_worker_event.set_running_state") as mock_set_running_state,
     ):
         process_worker_event(
             PriorityQueue[QueueItem](),
@@ -484,4 +485,5 @@ def test_when_boot_time_mismatch_then_hardware_reset_update_event_sets_data(
     assert mock_handle_frame_sync_sp_change.called
     assert mock_handle_frame_sync_delay_setpoint_change.called
     assert mock_handle_vetoes_change.called
-    assert not data.running
+    assert mock_set_running_state.called
+    assert data.running

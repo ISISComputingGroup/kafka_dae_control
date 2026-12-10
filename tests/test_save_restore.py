@@ -77,6 +77,7 @@ def test_save_restore_takes_data_and_saves_relevant_fields():
         "period_mode": -1,
         "max_num_periods": 1,
         "current_period": 1,
+        "running": False,
     }
 
 
